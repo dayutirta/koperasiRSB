@@ -1,0 +1,11 @@
+# Data blockchain 
+data/
+
+# Logs
+logs/
+
+# PID files
+*.pid
+
+# Keys validator
+config/
