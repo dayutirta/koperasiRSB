@@ -1,0 +1,19 @@
+# Dependencies
+node_modules/
+
+# Environment — JANGAN PERNAH commit file ini
+.env
+.env.local
+.env.*.local
+
+# Hardhat generated — di-generate ulang setiap compile
+artifacts/
+cache/
+typechain-types/
+
+# Deployment artifacts — berisi address yang environment-specific
+# Kalau mau track deployed address, simpan di .env saja
+ignition/deployments/
+
+# Build output
+dist/

@@ -1,0 +1,23 @@
+{
+  "name": "koperasi-blockchain",
+  "version": "1.0.0",
+  "description": "Smart contracts Koperasi RSB — Hardhat + Besu",
+  "scripts": {
+    "compile":        "hardhat compile",
+    "test":           "hardhat test",
+    "node":           "hardhat node",
+    "deploy:local":   "hardhat ignition deploy ignition/modules/Deploy.ts --network localhost",
+    "deploy:besu":    "hardhat ignition deploy ignition/modules/Deploy.ts --network besu",
+    "typechain":      "hardhat typechain",
+    "clean":          "hardhat clean",
+    "size":           "hardhat size-contracts"
+  },
+  "devDependencies": {
+    "@nomicfoundation/hardhat-toolbox": "^5.0.0",
+    "dotenv": "^16.4.5",
+    "hardhat": "^2.3.3"
+  },
+  "dependencies": {
+    "@openzeppelin/contracts": "^4.9.3"
+  }
+}
