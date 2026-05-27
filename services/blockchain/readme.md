@@ -1,232 +1,261 @@
 # Blockchain Service — Koperasi RSB
 
-Dokumentasi setup lengkap untuk menjalankan private blockchain (Besu) dan
-men-deploy smart contract koperasi dari nol.
+Dokumen ini menjelaskan cara setup blockchain dan smart contract untuk developer.
 
----
-
-## Daftar Isi
-
-1. [Gambaran Arsitektur](#1-gambaran-arsitektur)
-2. [Prasyarat](#2-prasyarat)
-3. [Setup Besu (Private Blockchain)](#3-setup-besu-private-blockchain)
-4. [Setup Smart Contract](#4-setup-smart-contract)
-5. [Deploy Smart Contract](#5-deploy-smart-contract)
-6. [Cara Menjalankan Sehari-hari](#6-cara-menjalankan-sehari-hari)
-7. [Troubleshooting](#7-troubleshooting)
-
----
-
-## 1. Gambaran Arsitektur
+## 1. Gambaran Sistem
 
 ```
 services/blockchain/
-├── contracts/                  ← Source smart contract (Solidity)
-│   ├── ProjectToken.sol        ← Token ERC20 per proyek
-│   ├── ProjectManager.sol      ← Manajemen proyek & agreement
-│   └── DividenDistributor.sol  ← Distribusi profit & dividen
-├── besu/                       ← Konfigurasi private blockchain
-│   ├── config/
-│   │   ├── genesis.json        ← Konfigurasi chain (chainId 1337, IBFT2)
-│   │   └── keys/               ← Key validator node (TIDAK di-commit)
-│   ├── data/                   ← Data blockchain (TIDAK di-commit)
-│   ├── logs/                   ← Log node (TIDAK di-commit)
+├── contracts/                    ← Source smart contract (Solidity)
+│   ├── ProjectToken.sol          ← Token ERC20 bukti kepemilikan investasi
+│   ├── ProjectManager.sol        ← Manajemen proyek & agreement on-chain
+│   └── DividenDistributor.sol    ← Distribusi & audit pembagian profit
+│
+├── besu/                         ← Private blockchain (Hyperledger Besu)
+│   ├── networkConfig.json        ← Blueprint jaringan blockchain
+│   ├── genesis-generate.sh       ← Generate genesis.json dan config keys
 │   └── scripts/
-│       ├── start-all.sh        ← Jalankan semua 4 node sekaligus
-│       ├── stop-all.sh         ← Stop semua node
-│       └── node[1-4]runner.sh  ← Script per node
-├── ignition/modules/Deploy.ts  ← Script deploy contract
-├── hardhat.config.ts
+│       ├── startall.sh           ← Jalankan semua node
+│       ├── stopall.sh            ← Stop semua node
+│       ├── statusall.sh          ← Cek status network
+│       └── logall.sh             ← Lihat log realtime
+│
+├── ignition/modules/Deploy.ts    ← Script deploy contract
+├── hardhat.config.ts             ← Konfigurasi Hardhat
 ├── .env.example
 └── tsconfig.json
+└── package.json
 ```
 
-**Network:** Hyperledger Besu, IBFT2 (4 validator node), Chain ID 1337
-
-**Smart Contract:** 3 contract — deploy sekali, dipakai semua proyek.
-`ProjectToken` di-deploy dinamis oleh `ProjectManager` tiap proyek baru.
+**Stack:** Hyperledger Besu · Solidity · Hardhat · TypeScript
 
 ---
 
-## 2. Prasyarat
+## 2. Cara Kerja di Sistem Koperasi
 
-Semua perintah dijalankan di **WSL (Ubuntu)** kecuali disebutkan lain.
+### Peran masing-masing smart contract
 
-### 2.1 Cek apakah sudah terinstall
+**`ProjectManager`** — Notaris digital proyek
 
-```bash
-# Java — wajib untuk Besu
-java -version
-# Harus: openjdk 21 atau lebih baru
+Setiap kali admin menyetujui proyek pendanaan baru, contract ini mencatat
+proyek tersebut secara permanen di blockchain dan men-deploy `ProjectToken`
+baru untuk proyek tersebut. Agreement/perjanjian pendanaan juga disimpan
+on-chain sehingga tidak bisa dihapus atau diubah di kemudian hari.
 
-# Besu
-besu --version
-# Harus: besu/v25.x.x atau lebih baru
+**`ProjectToken`** — Bukti kepemilikan investasi
 
-# Node.js — untuk Hardhat
-node --version
-# Harus: v18 atau lebih baru
+Setiap anggota yang berinvestasi mendapatkan token ERC20 sebesar nominal
+investasinya. Token ini adalah bukti sah kepemilikan porsi proyek yang
+tercatat di blockchain, bukan hanya di database internal koperasi.
+Proporsi dividen dihitung berdasarkan jumlah token yang dipegang.
 
-# npm
-npm --version
+**`DividenDistributor`** — Transparansi bagi hasil
+
+Setiap kali proyek menghasilkan profit dan dibagikan, breakdown lengkap
+(berapa untuk pelaksana, pemilik, koperasi, dan pendana) dicatat on-chain.
+Setelah transfer IDR berhasil, klaim dividen dicatat on-chain sebagai bukti
+permanen bahwa anggota telah menerima haknya.
+
+### Alur lengkap
+
+```
+1. Admin approve proyek
+        │
+        ▼
+   ProjectManager.createProject()
+   → Proyek tercatat on-chain
+   → ProjectToken baru di-deploy
+
+2. Agreement ditandatangani
+        │
+        ▼
+   ProjectManager.createAgreementLetter()
+   → Isi perjanjian tersimpan permanen on-chain
+
+3. Anggota invest
+        │
+        ▼
+   ProjectToken.createToken()
+   → Token di-mint sebesar nominal investasi
+   → Bukti kepemilikan on-chain
+
+4. Proyek menghasilkan profit
+        │
+        ▼
+   DividenDistributor.setDividenProfit()
+   → Breakdown profit tercatat on-chain
+
+5. Dividen dibayarkan (via wallet service, bukan ETH)
+        │
+        ▼
+   DividenDistributor.recordDividenClaim()
+   → Bukti pembayaran tercatat on-chain
 ```
 
-### 2.2 Install Java 21 (jika belum ada)
+---
+
+## 3. Prasyarat & Instalasi
+
+> **Catatan:** Semua perintah dijalankan di **WSL (Ubuntu)** kecuali disebutkan Windows/PowerShell.
+
+### 3.1 Cek yang sudah terinstall
+
+```bash
+java -version
+besu --version
+node --version
+```
+
+### 3.2 Install Java 21
 
 ```bash
 sudo apt update
 sudo apt install -y openjdk-21-jdk
-java -version  # verifikasi
+java -version
 ```
 
-### 2.3 Install Besu (jika belum ada)
+### 3.3 Install Besu
 
 ```bash
-# Download Besu terbaru
+# Cek versi terbaru di: https://github.com/hyperledger/besu/releases
 BESU_VERSION="25.7.0"
+
+# Download
 wget https://github.com/hyperledger/besu/releases/download/${BESU_VERSION}/besu-${BESU_VERSION}.tar.gz
 
-# Extract
+# Extract dan install
 tar -xzf besu-${BESU_VERSION}.tar.gz
-
-# Pindah ke /opt dan buat symlink
 sudo mv besu-${BESU_VERSION} /opt/besu
-sudo ln -s /opt/besu/bin/besu /usr/local/bin/besu
+sudo ln -sf /opt/besu/bin/besu /usr/local/bin/besu
 
 # Verifikasi
 besu --version
 ```
 
-### 2.4 Install Node.js 18+ (jika belum ada)
+### 3.4 Install Node.js 20 di WSL
 
 ```bash
 curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
 sudo apt install -y nodejs
-node --version  # verifikasi
+
+# Verifikasi
+node --version
+```
+
+### 3.5 Install tmux
+
+```bash
+sudo apt install -y tmux
 ```
 
 ---
 
-## 3. Setup Besu (Private Blockchain)
+## 4. Setup Private Blockchain (Besu)
 
-### 3.1 Copy key validator dari folder lama
+### 4.1 Generate keypair deployer
 
-> Jika kamu adalah developer yang baru bergabung, minta file key dari
-> anggota tim yang sudah punya. Key ini ada di `~/koperasi/config/keys/`
-> di mesin yang sudah setup sebelumnya.
+> **Catatan:** Setiap developer membuat keypair sendiri, private key dipakai untuk deploy smart contract dan menandatangani transaksi backend.
 
 ```bash
-# Dari root project
-cd services/blockchain/besu
+# Jalankan di WSL
+mkdir -p blockchain
+cd blockchain
 
-# Buat folder keys
-mkdir -p config/keys
+# Generate private key baru
+PRIVATE_KEY=$(node -e "const crypto=require('crypto'); console.log(crypto.randomBytes(32).toString('hex'));")
+echo "Private Key: $PRIVATE_KEY"
 
-# Copy dari folder lama (jika ada di mesin yang sama)
-cp -r ~/koperasi/config/keys/* config/keys/
+# Dapatkan address dari private key
+ADDRESS=$(node -e "
+const {ethers} = require('ethers');
+const w = new ethers.Wallet('0x$PRIVATE_KEY');
+console.log(w.address);
+")
+echo "Address: $ADDRESS"
 
-# Verifikasi — harus ada 4 folder address
+# Simpan ke .env (jangan lupa ganti <PRIVATE_KEY> dan <ADDRESS> dengan nilai di atas)
+```
+
+### 4.2 Copy folder besu ke WSL
+
+```bash
+# Jalankan di WSL
+# Ganti sesuai dengan path folder besu
+cp -r </koperasiRSB/services/blockchain/besu> ~/blockchain
+
+# Beri permission execute ke semua script
+chmod +x ~/blockchain/scripts/*.sh
+
+# Verifikasi
+ls ~/blockchain/
+```
+
+### 4.3 Generate genesis & node keys
+
+```bash
+cd ~/blockchain
+
+# Jalankan generator — ganti <DEPLOYER_ADDRESS> dengan hasil dari langkah 4.1
+bash scripts/genesis-generate.sh <DEPLOYER_ADDRESS>
+
+# Verifikasi
 ls config/keys/
-# Output: 4 folder dengan nama alamat 0x...
+cat config/genesis.json | grep -A3 "alloc"
 ```
 
-### 3.2 Copy data node dari folder lama (opsional tapi direkomendasikan)
-
-Kalau mau lanjut dari chain yang sudah ada (tidak reset dari blok 0):
+### 4.4 Jalankan network
 
 ```bash
-cp -r ~/koperasi/data/* besu/data/
+# Buat folder data
+mkdir -p data/node{1,2,3,4}
+
+# Start semua node
+bash scripts/startall.sh
+
+# Verifikasi
+bash scripts/statusall.sh
 ```
 
-Kalau mau mulai dari nol (chain bersih):
+## 5. Setup Smart Contract (Hardhat)
 
-```bash
-# Biarkan folder data/ kosong
-# Besu akan inisialisasi sendiri dari genesis.json
-mkdir -p besu/data/node1 besu/data/node2 besu/data/node3 besu/data/node4
-```
+> **Catatan:** Jalankan di **PowerShell / Terminal Windows** (bukan WSL)
 
-### 3.3 Jalankan network
+### 5.1 Install dependencies
 
-```bash
-cd services/blockchain/besu
-
-# Beri permission execute
-chmod +x scripts/*.sh
-
-# Jalankan semua 4 node
-bash scripts/start-all.sh
-```
-
-Output yang diharapkan:
-
-```
-🚀 Starting Besu network (4 nodes)...
-  ✅ Node 1 started (PID: 12345) — RPC: http://127.0.0.1:8545
-  ✅ Node 2 started (PID: 12346) — RPC: http://127.0.0.1:8546
-  ✅ Node 3 started (PID: 12347) — RPC: http://127.0.0.1:8547
-  ✅ Node 4 started (PID: 12348) — RPC: http://127.0.0.1:8548
-📡 Network ready. Menunggu sinkronisasi (~5 detik)...
-🔍 Cek status network:
-  Block terkini: 142
-```
-
-### 3.4 Verifikasi network berjalan
-
-```bash
-# Cek block number terkini
-curl -s -X POST http://127.0.0.1:8545 \
-  -H "Content-Type: application/json" \
-  -d '{"jsonrpc":"2.0","method":"eth_blockNumber","params":[],"id":1}'
-
-# Cek validator aktif
-curl -s -X POST http://127.0.0.1:8545 \
-  -H "Content-Type: application/json" \
-  -d '{"jsonrpc":"2.0","method":"ibft_getValidatorsByBlockNumber","params":["latest"],"id":1}'
-```
-
----
-
-## 4. Setup Smart Contract
-
-### 4.1 Install dependencies
-
-```bash
-# Dari folder services/blockchain/
+```powershell
 cd services/blockchain
 npm install
 ```
 
-### 4.2 Setup environment
+### 5.2 Setup environment
 
-```bash
-# Copy template
-cp .env.example .env
+```powershell
+copy .env.example .env
 ```
 
-Edit `.env` dan isi nilai berikut:
+Edit `.env` dan isi semua nilai:
 
 ```env
-# Generate private key baru yang aman:
-# node -e "const crypto=require('crypto'); console.log(crypto.randomBytes(32).toString('hex'));"
-DEPLOYER_PRIVATE_KEY=isi_private_key_tanpa_prefix_0x
+# Private key dari langkah 4.1 (tanpa prefix 0x)
+DEPLOYER_PRIVATE_KEY=private_key_kamu_disini
 
-# Untuk development lokal pakai Besu yang sudah jalan
+# Address dari private key yang sama
+DEPLOYER_ADDRESS=0xAddress_kamu_disini
+
+# URL Besu (default untuk development)
 BESU_URL=http://127.0.0.1:8545
 CHAIN_ID=1337
 
-# Kosongkan dulu, diisi setelah deploy
+# Diisi setelah deploy (langkah 6)
 PROJECT_MANAGER_ADDRESS=
 DIVIDEN_DISTRIBUTOR_ADDRESS=
 ```
 
-> ⚠️ **Penting:** Pastikan address dari DEPLOYER_PRIVATE_KEY punya balance
-> di `genesis.json`. Cek di `besu/config/genesis.json` bagian `alloc`.
-> Kalau address baru tidak ada di alloc, tambahkan dulu sebelum init chain.
+### 5.3 Compile contract
 
-### 4.3 Compile contract
+**Catatan:** Pastikan Besu sudah berjalan
 
-```bash
+```powershell
 npm run compile
 ```
 
@@ -239,20 +268,21 @@ Successfully generated 36 typings!
 
 ---
 
-## 5. Deploy Smart Contract
+## 6. Deploy Smart Contract
 
-### 5.1 Pastikan Besu sudah jalan
+### 6.1 Pastikan Besu sudah jalan
 
 ```bash
-curl -s -X POST http://127.0.0.1:8545 \
-  -H "Content-Type: application/json" \
-  -d '{"jsonrpc":"2.0","method":"eth_blockNumber","params":[],"id":1}'
-# Harus return block number, bukan error
+# Di WSL
+bash services/blockchain/besu/scripts/status.sh
+# Semua node harus ✅
 ```
 
-### 5.2 Deploy ke Besu
+### 6.2 Deploy
 
-```bash
+```powershell
+# Di PowerShell
+cd services/blockchain
 npm run deploy:besu
 ```
 
@@ -260,57 +290,69 @@ Output yang diharapkan:
 
 ```
 Hardhat Ignition 🚀
-
 Deploying [ DeployModule ]
-
 Batch #1
-  Executed DeployModule#ProjectManager
   Executed DeployModule#DividenDistributor
-
+  Executed DeployModule#ProjectManager
 [ DeployModule ] successfully deployed 🚀
 
 Deployed Addresses
-DeployModule#ProjectManager     - 0xABC...
-DeployModule#DividenDistributor - 0xDEF...
+DeployModule#ProjectManager     - 0xAbc...
+DeployModule#DividenDistributor - 0xDef...
 ```
 
-### 5.3 Simpan address ke .env
+### 6.3 Simpan address contract
 
-Copy address dari output deploy ke `.env`:
+Copy address dari output ke `.env`:
 
 ```env
-PROJECT_MANAGER_ADDRESS=0xABC...
-DIVIDEN_DISTRIBUTOR_ADDRESS=0xDEF...
+PROJECT_MANAGER_ADDRESS=0xAbc...
+DIVIDEN_DISTRIBUTOR_ADDRESS=0xDef...
 ```
 
-Lalu update juga `.env` di `services/backend/` dengan address yang sama.
+Lakukan hal yang sama di `services/backend/.env`.
+
+> **Penting:** Setiap kali chain di-reset, contract harus di-deploy ulang
+> dan address akan berubah. Perbarui `.env` di semua service yang menggunakannya.
 
 ---
 
-## 6. Cara Menjalankan Sehari-hari
+## 7. Cara Menjalankan Sehari-hari
 
 ```bash
-# 1. Start blockchain (di WSL)
-cd services/blockchain/besu
-bash scripts/start-all.sh
+# 1. Start blockchain (WSL)
+cd /blockchain/besu
+bash scripts/startall.sh
 
-# 2. Verifikasi network jalan
-curl -s -X POST http://127.0.0.1:8545 \
-  -H "Content-Type: application/json" \
-  -d '{"jsonrpc":"2.0","method":"eth_blockNumber","params":[],"id":1}'
+# 2. Cek status
+bash scripts/statusall.sh
 
-# 3. Jalankan backend (terminal terpisah)
+# 3. Jalankan backend (PowerShell, terminal terpisah)
 cd services/backend
 npm run dev
 
-# 4. Saat selesai — stop blockchain
-cd services/blockchain/besu
-bash scripts/stop-all.sh
+# 4. Saat selesai — stop blockchain (WSL)
+bash scripts/stopall.sh
 ```
 
 ---
 
-## 7. Troubleshooting
+## 8. Penjelasan Script
+
+| Script                 | Kegunaan                                                          |
+| ---------------------- | ----------------------------------------------------------------- |
+| `startall.sh`          | Jalankan semua 4 node Besu di background, tunggu hingga ready     |
+| `stopall.sh`           | Stop semua proses Besu                                            |
+| `statusall.sh`         | Cek status tiap node, block terkini, validator, peer count        |
+| `logall.sh`            | Lihat log realtime. Pakai `logall.sh 1` untuk node tertentu       |
+| `npm run compile`      | Compile semua Solidity contract, generate TypeScript types        |
+| `npm run deploy:besu`  | Deploy contract ke Besu network                                   |
+| `npm run node`         | Jalankan Hardhat local node (alternatif Besu untuk testing cepat) |
+| `npm run deploy:local` | Deploy ke Hardhat local node                                      |
+
+---
+
+## 9. Troubleshooting
 
 ### Error: Port 8545 already in use
 
@@ -318,52 +360,47 @@ bash scripts/stop-all.sh
 # Cek proses yang pakai port
 lsof -i :8545
 
-# Kill proses Besu lama
+# Kill semua proses Besu
 pkill -f besu
-
-# Atau stop via script
-bash scripts/stop-all.sh
 ```
 
-### Error: Node tidak sinkron / block tidak bertambah
+### Error: Gas estimation failed / insufficient funds
 
-Butuh minimal 3 dari 4 validator online untuk IBFT2 bisa produksi blok.
-Pastikan `start-all.sh` menjalankan semua 4 node.
+Address deployer tidak punya balance. Pastikan address di `.env` sama dengan
+yang ada di `genesis.json` bagian `alloc`. Kalau berbeda, update genesis dan
+reset chain (hapus `besu/data/node*/`, start ulang).
+
+### Error: Block tidak bertambah
+
+IBFT2 butuh minimal 3 dari 4 validator online. Pastikan semua 4 node jalan:
 
 ```bash
-# Cek log node 1
-tail -f besu/logs/node1.log
+bash scripts/status.sh
+# Semua node harus berjalan
 ```
 
-### Error: DEPLOYER_PRIVATE_KEY tidak ada balance
+### Error: Reconciliation failed saat deploy ulang
 
-Address deployer harus ada di `genesis.json` bagian `alloc`. Kalau pakai
-address baru, tambahkan ke genesis sebelum init ulang chain:
+Cache deploy lama masih ada. Hapus dulu:
 
-```json
-"alloc": {
-  "0xAlamatBaruKamu": {
-    "balance": "0x3635C9ADC5DEA00000"
-  }
-}
+```powershell
+Remove-Item -Recurse -Force ignition\deployments
+npm run deploy:besu
 ```
 
-Lalu hapus data node dan init ulang:
+### Node crash setelah beberapa menit di WSL
 
-```bash
-rm -rf besu/data/node*/
-bash scripts/start-all.sh
+WSL kadang membatasi memory. Tambahkan file `.wslconfig` di Windows:
+
+```
+# C:\Users\<NamaKamu>\.wslconfig
+[wsl2]
+memory=4GB
+processors=2
 ```
 
-### Deploy gagal: insufficient funds
+Restart WSL:
 
-Sama dengan di atas — address deployer tidak punya ETH di chain.
-
-### Compile error: Wrong Ownable constructor
-
-Pastikan `@openzeppelin/contracts` versi 4.x terinstall, bukan v5:
-
-```bash
-npm list @openzeppelin/contracts
-# Harus: @openzeppelin/contracts@4.x.x
+```powershell
+wsl --shutdown
 ```
