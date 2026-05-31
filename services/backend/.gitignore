@@ -1,0 +1,35 @@
+# Environment — JANGAN PERNAH commit file ini
+.env
+.env.local
+.env.*.local
+.env.production
+
+# Build output
+dist/
+build/
+auth_baileys/
+
+# Dependencies
+node_modules/
+
+# Uploads (simpan di object storage, bukan repo)
+assets/uploads/
+
+# Drizzle migrations (opsional — uncomment jika tidak mau versi migrations)
+# src/db/migrations/
+
+# Logs
+*.log
+logs/
+
+# TypeScript cache
+*.tsbuildinfo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+
