@@ -1,0 +1,198 @@
+{
+  "info": {
+    "name": "Koperasi Digital API",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "base_url", "value": "http://localhost:3000/api/v1" },
+    { "key": "token", "value": "" },
+    { "key": "user_id", "value": "" },
+    { "key": "project_id", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "Register",
+          "request": {
+            "method": "POST", "url": "{{base_url}}/auth/register",
+            "body": { "mode": "formdata", "formdata": [
+              {"key":"nama","value":"Budi Santoso","type":"text"},
+              {"key":"no_hp","value":"081234567890","type":"text"},
+              {"key":"password","value":"password123","type":"text"},
+              {"key":"tempat_lahir","value":"Jakarta","type":"text"},
+              {"key":"tanggal_lahir","value":"1990-01-15","type":"text"},
+              {"key":"provinsi","value":"DKI Jakarta","type":"text"},
+              {"key":"kota","value":"Jakarta Selatan","type":"text"},
+              {"key":"kecamatan","value":"Kebayoran Baru","type":"text"},
+              {"key":"alamat","value":"Jl. Sudirman No. 1","type":"text"},
+              {"key":"nik","value":"3171234567890001","type":"text"},
+              {"key":"foto_diri","type":"file","src":""},
+              {"key":"foto_ktp","type":"file","src":""}
+            ]}
+          }
+        },
+        {
+          "name": "Verify OTP",
+          "request": {
+            "method": "POST", "url": "{{base_url}}/auth/verify-otp",
+            "header": [{"key":"Content-Type","value":"application/json"}],
+            "body": {"mode":"raw","raw":"{\"user_id\":\"{{user_id}}\",\"otp\":\"123456\"}"}
+          }
+        },
+        {
+          "name": "Resend OTP",
+          "request": {
+            "method": "POST", "url": "{{base_url}}/auth/resend-otp",
+            "header": [{"key":"Content-Type","value":"application/json"}],
+            "body": {"mode":"raw","raw":"{\"user_id\":\"{{user_id}}\"}"}
+          }
+        },
+        {
+          "name": "Login",
+          "event": [{"listen":"test","script":{"exec":["var json = pm.response.json();","if(json.data && json.data.token){","  pm.collectionVariables.set('token', json.data.token);","  pm.collectionVariables.set('user_id', json.data.user.id);","}"]}}],
+          "request": {
+            "method": "POST", "url": "{{base_url}}/auth/login",
+            "header": [{"key":"Content-Type","value":"application/json"}],
+            "body": {"mode":"raw","raw":"{\"no_hp\":\"081234567890\",\"password\":\"password123\"}"}
+          }
+        },
+        {
+          "name": "Logout",
+          "request": {
+            "method": "POST", "url": "{{base_url}}/auth/logout",
+            "header": [{"key":"Authorization","value":"Bearer {{token}}"}]
+          }
+        }
+      ]
+    },
+    {
+      "name": "User",
+      "item": [
+        {"name":"Get Me","request":{"method":"GET","url":"{{base_url}}/user/me","header":[{"key":"Authorization","value":"Bearer {{token}}"}]}},
+        {"name":"Update Profile","request":{"method":"PATCH","url":"{{base_url}}/user/me","header":[{"key":"Authorization","value":"Bearer {{token}}"}],"body":{"mode":"formdata","formdata":[{"key":"nama","value":"Budi Updated","type":"text"}]}}},
+        {"name":"Change Password","request":{"method":"PATCH","url":"{{base_url}}/user/me/password","header":[{"key":"Authorization","value":"Bearer {{token}}"},{"key":"Content-Type","value":"application/json"}],"body":{"mode":"raw","raw":"{\"current_password\":\"password123\",\"new_password\":\"newpassword123\"}"}}},
+        {"name":"Upgrade Platinum","request":{"method":"POST","url":"{{base_url}}/user/upgrade-platinum","header":[{"key":"Authorization","value":"Bearer {{token}}"}],"body":{"mode":"formdata","formdata":[{"key":"nama_bank","value":"BRI","type":"text"},{"key":"no_rekening","value":"123456789","type":"text"},{"key":"nama_pemilik_rekening","value":"Budi Santoso","type":"text"},{"key":"bukti_pembayaran","type":"file","src":""}]}}},
+        {"name":"[ADMIN] Get All Users","request":{"method":"GET","url":{"raw":"{{base_url}}/user?page=1&limit=20","query":[{"key":"page","value":"1"},{"key":"limit","value":"20"},{"key":"search","value":"","disabled":true},{"key":"status","value":"","disabled":true}]},"header":[{"key":"Authorization","value":"Bearer {{token}}"}]}},
+        {"name":"[ADMIN] Update Status","request":{"method":"PATCH","url":"{{base_url}}/user/{{user_id}}/status","header":[{"key":"Authorization","value":"Bearer {{token}}"},{"key":"Content-Type","value":"application/json"}],"body":{"mode":"raw","raw":"{\"status\":\"AKTIF\"}"}}},
+        {"name":"[ADMIN] Reject User","request":{"method":"PATCH","url":"{{base_url}}/user/{{user_id}}/reject","header":[{"key":"Authorization","value":"Bearer {{token}}"},{"key":"Content-Type","value":"application/json"}],"body":{"mode":"raw","raw":"{\"message\":\"Dokumen tidak valid\"}"}}},
+        {"name":"[ADMIN] Acc Upgrade Platinum","request":{"method":"PATCH","url":"{{base_url}}/user/acc-upgrade","header":[{"key":"Authorization","value":"Bearer {{token}}"},{"key":"Content-Type","value":"application/json"}],"body":{"mode":"raw","raw":"{\"topup_id\":\"uuid-topup\"}"}}}
+      ]
+    },
+    {
+      "name": "Wallet",
+      "item": [
+        {"name":"Get Saldo (Wallet Service)","request":{"method":"GET","url":"{{base_url}}/wallet/saldo","header":[{"key":"Authorization","value":"Bearer {{token}}"}]}},
+        {"name":"Get Statement (Wallet Service)","request":{"method":"GET","url":{"raw":"{{base_url}}/wallet/statement?start_date=2024-01-01&end_date=2024-12-31","query":[{"key":"start_date","value":"2024-01-01"},{"key":"end_date","value":"2024-12-31"}]},"header":[{"key":"Authorization","value":"Bearer {{token}}"}]}},
+        {"name":"Get Simpanan Wajib/Pokok (DB Lokal)","request":{"method":"GET","url":"{{base_url}}/wallet/simpanan","header":[{"key":"Authorization","value":"Bearer {{token}}"}]}}
+      ]
+    },
+    {
+      "name": "Topup",
+      "item": [
+        {"name":"Topup Saldo","request":{"method":"POST","url":"{{base_url}}/topup/saldo","header":[{"key":"Authorization","value":"Bearer {{token}}"}],"body":{"mode":"formdata","formdata":[{"key":"nominal","value":"100000","type":"text"},{"key":"nama_bank","value":"BRI","type":"text"},{"key":"no_rekening","value":"123456789","type":"text"},{"key":"nama_pemilik_rekening","value":"Budi","type":"text"},{"key":"bukti_pembayaran","type":"file","src":""}]}}},
+        {"name":"Bayar Simpanan Wajib","request":{"method":"POST","url":"{{base_url}}/topup/simpanan-wajib","header":[{"key":"Authorization","value":"Bearer {{token}}"}],"body":{"mode":"formdata","formdata":[{"key":"bukti_pembayaran","type":"file","src":""}]}}},
+        {"name":"Bayar Member (Pokok+Wajib)","request":{"method":"POST","url":"{{base_url}}/topup/member","header":[{"key":"Authorization","value":"Bearer {{token}}"}],"body":{"mode":"formdata","formdata":[{"key":"bukti_pembayaran","type":"file","src":""}]}}},
+        {"name":"Withdraw","request":{"method":"POST","url":"{{base_url}}/topup/withdraw","header":[{"key":"Authorization","value":"Bearer {{token}}"},{"key":"Content-Type","value":"application/json"}],"body":{"mode":"raw","raw":"{\"nominal\":50000,\"nama_bank\":\"BRI\",\"no_rekening\":\"123456789\",\"nama_pemilik_rekening\":\"Budi\"}"}}},
+        {"name":"My Topup History","request":{"method":"GET","url":"{{base_url}}/topup/me","header":[{"key":"Authorization","value":"Bearer {{token}}"}]}},
+        {"name":"[ADMIN] Get All Topup","request":{"method":"GET","url":"{{base_url}}/topup","header":[{"key":"Authorization","value":"Bearer {{token}}"}]}},
+        {"name":"[ADMIN] Acc Topup Saldo","request":{"method":"PATCH","url":"{{base_url}}/topup/acc/TOPUP_ID","header":[{"key":"Authorization","value":"Bearer {{token}}"}]}},
+        {"name":"[ADMIN] Acc Simpanan","request":{"method":"PATCH","url":"{{base_url}}/topup/acc-simpanan","header":[{"key":"Authorization","value":"Bearer {{token}}"},{"key":"Content-Type","value":"application/json"}],"body":{"mode":"raw","raw":"{\"id\":\"uuid-simpanan\"}"}}},
+        {"name":"[ADMIN] Kas Koperasi","request":{"method":"GET","url":"{{base_url}}/topup/kas-koperasi","header":[{"key":"Authorization","value":"Bearer {{token}}"}]}}
+      ]
+    },
+    {
+      "name": "Project",
+      "item": [
+        {"name":"Get All Projects","request":{"method":"GET","url":{"raw":"{{base_url}}/project?page=1&limit=10","query":[{"key":"page","value":"1"},{"key":"limit","value":"10"},{"key":"status","value":"","disabled":true}]},"header":[{"key":"Authorization","value":"Bearer {{token}}"}]}},
+        {"name":"Get My Projects","request":{"method":"GET","url":"{{base_url}}/project/me","header":[{"key":"Authorization","value":"Bearer {{token}}"}]}},
+        {"name":"Get Project By ID","request":{"method":"GET","url":"{{base_url}}/project/{{project_id}}","header":[{"key":"Authorization","value":"Bearer {{token}}"}]}},
+        {"name":"Create Project","request":{"method":"POST","url":"{{base_url}}/project","header":[{"key":"Authorization","value":"Bearer {{token}}"}],"body":{"mode":"formdata","formdata":[{"key":"id_kategori","value":"uuid-kategori","type":"text"},{"key":"judul","value":"Usaha Ternak Ayam","type":"text"},{"key":"deskripsi","value":"Usaha ternak ayam broiler dengan kapasitas 5000 ekor","type":"text"},{"key":"nominal","value":"50000000","type":"text"},{"key":"asset_jaminan","value":"Tanah 500m2","type":"text"},{"key":"nilai_jaminan","value":"200000000","type":"text"},{"key":"lokasi_usaha","value":"Bogor","type":"text"},{"key":"detail_lokasi","value":"Jl. Raya Bogor KM 30","type":"text"},{"key":"pendapatan_perbulan","value":"15000000","type":"text"},{"key":"pengeluaran_perbulan","value":"8000000","type":"text"},{"key":"bagian_pelaksana","value":"20","type":"text"},{"key":"bagian_pemilik","value":"30","type":"text"},{"key":"bagian_koperasi","value":"10","type":"text"},{"key":"bagian_pendana","value":"40","type":"text"},{"key":"dokumen_proyeksi","type":"file","src":""}]}}},
+        {"name":"[ADMIN] Review Project","request":{"method":"PATCH","url":"{{base_url}}/project/{{project_id}}/review","header":[{"key":"Authorization","value":"Bearer {{token}}"},{"key":"Content-Type","value":"application/json"}],"body":{"mode":"raw","raw":"{\"action\":\"accept\"}"}}},
+        {"name":"[ADMIN] Approve Project","request":{"method":"PATCH","url":"{{base_url}}/project/{{project_id}}/approve","header":[{"key":"Authorization","value":"Bearer {{token}}"},{"key":"Content-Type","value":"application/json"}],"body":{"mode":"raw","raw":"{\"nominal_disetujui\":50000000,\"harga_per_unit\":100000,\"jumlah_koin\":500,\"minimal_pembelian\":1,\"maksimal_pembelian\":50,\"limit_siklus\":12}"}}},
+        {"name":"[ADMIN] Publish Project","request":{"method":"PATCH","url":"{{base_url}}/project/{{project_id}}/publish","header":[{"key":"Authorization","value":"Bearer {{token}}"}],"body":{"mode":"formdata","formdata":[{"key":"mulai_penggalangan_dana","value":"2024-01-01","type":"text"},{"key":"selesai_penggalangan_dana","value":"2024-03-01","type":"text"}]}}},
+        {"name":"[ADMIN] Share Profit","request":{"method":"PATCH","url":"{{base_url}}/project/{{project_id}}/share-profit","header":[{"key":"Authorization","value":"Bearer {{token}}"}]}},
+        {"name":"Get Revise Keterangan","request":{"method":"GET","url":"{{base_url}}/project/{{project_id}}/revise","header":[{"key":"Authorization","value":"Bearer {{token}}"}]}},
+        {"name":"Get Investors","request":{"method":"GET","url":"{{base_url}}/project/{{project_id}}/investors","header":[{"key":"Authorization","value":"Bearer {{token}}"}]}}
+      ]
+    },
+    {
+      "name": "Project Category",
+      "item": [
+        {"name":"Get All Categories","request":{"method":"GET","url":"{{base_url}}/project-category","header":[{"key":"Authorization","value":"Bearer {{token}}"}]}},
+        {"name":"[ADMIN] Create Category","request":{"method":"POST","url":"{{base_url}}/project-category","header":[{"key":"Authorization","value":"Bearer {{token}}"},{"key":"Content-Type","value":"application/json"}],"body":{"mode":"raw","raw":"{\"kategori\":\"Pertanian\"}"}}},
+        {"name":"[ADMIN] Update Category","request":{"method":"PUT","url":"{{base_url}}/project-category","header":[{"key":"Authorization","value":"Bearer {{token}}"},{"key":"Content-Type","value":"application/json"}],"body":{"mode":"raw","raw":"{\"id\":\"uuid\",\"kategori\":\"Pertanian & Peternakan\"}"}}},
+        {"name":"[ADMIN] Delete Category","request":{"method":"DELETE","url":"{{base_url}}/project-category","header":[{"key":"Authorization","value":"Bearer {{token}}"},{"key":"Content-Type","value":"application/json"}],"body":{"mode":"raw","raw":"{\"id\":\"uuid\"}"}}}
+      ]
+    },
+    {
+      "name": "Token",
+      "item": [
+        {"name":"Buy Token","request":{"method":"POST","url":"{{base_url}}/token/buy","header":[{"key":"Authorization","value":"Bearer {{token}}"},{"key":"Content-Type","value":"application/json"}],"body":{"mode":"raw","raw":"{\"project_id\":\"{{project_id}}\",\"jumlah_token\":5}"}}},
+        {"name":"My Token Holdings","request":{"method":"GET","url":"{{base_url}}/token/me","header":[{"key":"Authorization","value":"Bearer {{token}}"}]}},
+        {"name":"Funding Progress (Cached)","request":{"method":"GET","url":"{{base_url}}/token/funding/{{project_id}}","header":[{"key":"Authorization","value":"Bearer {{token}}"}]}},
+        {"name":"Claim Dividen","request":{"method":"POST","url":"{{base_url}}/token/claim-dividen","header":[{"key":"Authorization","value":"Bearer {{token}}"},{"key":"Content-Type","value":"application/json"}],"body":{"mode":"raw","raw":"{\"project_id\":\"{{project_id}}\"}"}}}
+      ]
+    },
+    {
+      "name": "Agreement Letter",
+      "item": [
+        {"name":"Create (TTD Kontrak)","request":{"method":"POST","url":"{{base_url}}/agreement-letter","header":[{"key":"Authorization","value":"Bearer {{token}}"},{"key":"Content-Type","value":"application/json"}],"body":{"mode":"raw","raw":"{\"id_projek\":\"{{project_id}}\",\"tanda_tangan\":\"base64-signature\"}"}}},
+        {"name":"[ADMIN] Get All","request":{"method":"GET","url":"{{base_url}}/agreement-letter","header":[{"key":"Authorization","value":"Bearer {{token}}"}]}},
+        {"name":"Get By Project","request":{"method":"GET","url":"{{base_url}}/agreement-letter/{{project_id}}","header":[{"key":"Authorization","value":"Bearer {{token}}"}]}}
+      ]
+    },
+    {
+      "name": "Mutation & Report",
+      "item": [
+        {"name":"[ADMIN] Create Mutation","request":{"method":"POST","url":"{{base_url}}/mutation","header":[{"key":"Authorization","value":"Bearer {{token}}"}],"body":{"mode":"formdata","formdata":[{"key":"id_projek","value":"{{project_id}}","type":"text"},{"key":"judul","value":"Laporan Bulan Januari","type":"text"},{"key":"pemasukan","value":"15000000","type":"text"},{"key":"pengeluaran","value":"8000000","type":"text"},{"key":"laporan","value":"Usaha berjalan lancar bulan ini","type":"text"}]}}},
+        {"name":"[ADMIN] Create Project Report","request":{"method":"POST","url":"{{base_url}}/project-report","header":[{"key":"Authorization","value":"Bearer {{token}}"},{"key":"Content-Type","value":"application/json"}],"body":{"mode":"raw","raw":"{\"id_projek\":\"{{project_id}}\",\"judul\":\"Laporan Keuangan Q1\",\"jenis_laporan\":\"UNTUNG\",\"modal\":50000000,\"nominal\":57000000}"}}},
+        {"name":"Get Mutations By Project","request":{"method":"GET","url":"{{base_url}}/mutation/project/{{project_id}}","header":[{"key":"Authorization","value":"Bearer {{token}}"}]}},
+        {"name":"Get Reports By Project","request":{"method":"GET","url":"{{base_url}}/project-report/project/{{project_id}}","header":[{"key":"Authorization","value":"Bearer {{token}}"}]}}
+      ]
+    },
+    {
+      "name": "History & Chart",
+      "item": [
+        {"name":"History Project","request":{"method":"GET","url":"{{base_url}}/history-project/{{project_id}}","header":[{"key":"Authorization","value":"Bearer {{token}}"}]}},
+        {"name":"History Token (Blockchain)","request":{"method":"GET","url":"{{base_url}}/history-token/{{project_id}}","header":[{"key":"Authorization","value":"Bearer {{token}}"}]}},
+        {"name":"Chart Project (Monthly)","request":{"method":"GET","url":"{{base_url}}/chart-project/me","header":[{"key":"Authorization","value":"Bearer {{token}}"}]}},
+        {"name":"Chart Token (Monthly)","request":{"method":"GET","url":"{{base_url}}/chart-token/me","header":[{"key":"Authorization","value":"Bearer {{token}}"}]}},
+        {"name":"Chart Token Latest","request":{"method":"GET","url":"{{base_url}}/chart-token/{{project_id}}/latest","header":[{"key":"Authorization","value":"Bearer {{token}}"}]}}
+      ]
+    },
+    {
+      "name": "Transaction (Blockchain)",
+      "item": [
+        {"name":"[ADMIN] All Transactions","request":{"method":"GET","url":"{{base_url}}/transaction","header":[{"key":"Authorization","value":"Bearer {{token}}"}]}},
+        {"name":"My Transactions","request":{"method":"GET","url":"{{base_url}}/transaction/me","header":[{"key":"Authorization","value":"Bearer {{token}}"}]}},
+        {"name":"Transactions By Project","request":{"method":"GET","url":"{{base_url}}/transaction/{{project_id}}","header":[{"key":"Authorization","value":"Bearer {{token}}"}]}}
+      ]
+    },
+    {
+      "name": "Reporting",
+      "item": [
+        {"name":"[ADMIN] Dashboard (Cached)","request":{"method":"GET","url":"{{base_url}}/reporting/dashboard","header":[{"key":"Authorization","value":"Bearer {{token}}"}]}},
+        {"name":"[ADMIN] Project Summary","request":{"method":"GET","url":"{{base_url}}/reporting/project/{{project_id}}","header":[{"key":"Authorization","value":"Bearer {{token}}"}]}},
+        {"name":"My Wallet Summary","request":{"method":"GET","url":"{{base_url}}/reporting/me","header":[{"key":"Authorization","value":"Bearer {{token}}"}]}}
+      ]
+    },
+    {
+      "name": "Wilayah (Public)",
+      "item": [
+        {"name":"Provinces","request":{"method":"GET","url":"{{base_url}}/wilayah/provinces"}},
+        {"name":"Regencies","request":{"method":"GET","url":"{{base_url}}/wilayah/regencies/11"}},
+        {"name":"Districts","request":{"method":"GET","url":"{{base_url}}/wilayah/districts/1101"}},
+        {"name":"Villages","request":{"method":"GET","url":"{{base_url}}/wilayah/villages/1101010"}}
+      ]
+    },
+    {
+      "name": "WhatsApp",
+      "item": [
+        {"name":"[ADMIN] WA Status","request":{"method":"GET","url":"{{base_url}}/whatsapp/status","header":[{"key":"Authorization","value":"Bearer {{token}}"}]}},
+        {"name":"[ADMIN] Reset Connection","request":{"method":"POST","url":"{{base_url}}/whatsapp/reset","header":[{"key":"Authorization","value":"Bearer {{token}}"}]}}
+      ]
+    }
+  ]
+}
