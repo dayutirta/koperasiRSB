@@ -1,6 +1,6 @@
 import axios from "axios";
 import { db } from "../../config/database.js";
-import { TopupTable } from "../../db/schema.js";
+import { TopupTable, UserTable } from "../../db/schema.js";
 import { and, eq, or, sum } from "drizzle-orm";
 import { env } from "../../config/env.js";
 
@@ -108,11 +108,48 @@ export async function getAllSimpananByUserId(userId: string) {
 }
 
 /**
- * createDefaultWalletsLokal — tidak lagi diperlukan karena tidak ada WalletTable.
- * Simpanan dibuat via TopupTable saat user bayar simpanan pertama kali.
- * Fungsi ini dibiarkan kosong untuk backward compatibility dengan user.service.ts.
+ * createDefaultWalletsLokal — dipanggil saat admin mengaktifkan user.
+ * Cek dulu apakah wallet sudah ada (idempotent).
+ * Jika belum → buat wallet baru di wallet service.
  */
-export async function createDefaultWalletsLokal(_userId: string) {
-  // No-op: tidak ada wallet lokal di DB koperasi
-  return [];
+export async function createDefaultWalletsLokal(userId: string) {
+  try {
+    // Cek apakah wallet sudah ada
+    const existing = await walletApi.get(`/wallet/user/${userId}`);
+    if (existing.data?.data?.id) {
+      // Wallet sudah ada — tidak perlu buat lagi
+      return [existing.data.data];
+    }
+  } catch (err: any) {
+    // 404 = belum ada, lanjut buat. Error lain = lempar
+    const status = err.response?.status;
+    if (status !== 404 && status !== 400) {
+      console.error("[Wallet] Gagal cek wallet saat aktivasi user:", err.message);
+      // Non-fatal — jangan block aktivasi user karena wallet service down
+      return [];
+    }
+  }
+
+  // Ambil nama user dari DB
+  try {
+    const [user] = await db
+      .select({ nama: UserTable.nama })
+      .from(UserTable)
+      .where(eq(UserTable.id, userId))
+      .limit(1);
+
+    if (!user) return [];
+
+    const res = await walletApi.post("/wallet/create", {
+      id_user: userId,
+      nama: user.nama,
+    });
+
+    console.log(`[Wallet] Wallet dibuat otomatis untuk user ${userId}`);
+    return [res.data?.data];
+  } catch (err: any) {
+    // Non-fatal — wallet bisa dibuat manual nanti
+    console.error("[Wallet] Gagal buat wallet otomatis:", err.response?.data?.message ?? err.message);
+    return [];
+  }
 }

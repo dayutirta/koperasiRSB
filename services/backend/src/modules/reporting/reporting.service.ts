@@ -1,4 +1,5 @@
 import { count, eq, isNull, sql, sum } from "drizzle-orm";
+import axios from "axios";
 import { db } from "../../config/database.js";
 import {
   UserTable, ProjectTable, TopupTable,
@@ -6,6 +7,13 @@ import {
 } from "../../db/schema.js";
 import { cached, CacheKey } from "../../shared/cache.js";
 import { getProjectManager } from "../../config/blockchain.js";
+import { env } from "../../config/env.js";
+
+const walletApi = axios.create({
+  baseURL: env.WALLET_URL,
+  headers: { "Content-Type": "application/json", "x-api-key": env.API_KEY },
+  timeout: 5_000,
+});
 
 export async function getDashboardStats() {
   return cached(CacheKey.dashboard, async () => {
@@ -87,7 +95,16 @@ export async function getProjectSummary(projectId: string) {
 }
 
 export async function getUserWalletSummary(userId: string) {
-  // Simpanan dari TopupTable
+  // Saldo e-wallet dari wallet service
+  let wallet = null;
+  try {
+    const res = await walletApi.get(`/wallet/user/${userId}`);
+    wallet = res.data?.data ?? null;
+  } catch {
+    // Non-fatal — wallet service mungkin belum ada wallet untuk user ini
+  }
+
+  // Simpanan lokal dari TopupTable (simpanan wajib + pokok)
   const simpananRows = await db.select().from(TopupTable)
     .where(eq(TopupTable.id_user, userId));
 
@@ -105,5 +122,5 @@ export async function getUserWalletSummary(userId: string) {
     return acc + (h.harga_per_unit ? Number(h.jumlah_token! * h.harga_per_unit) : 0);
   }, 0);
 
-  return { simpanan: simpananRows, holdings, total_nilai_token };
+  return { wallet, simpanan: simpananRows, holdings, total_nilai_token };
 }

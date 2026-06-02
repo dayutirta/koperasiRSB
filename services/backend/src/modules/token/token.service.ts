@@ -53,12 +53,23 @@ export async function buyToken(userId: string, input: BuyTokenInput) {
   if (!availableTokens.length) throw Object.assign(new Error("Token habis terjual"), { statusCode: 400 });
   if (availableTokens.length < input.jumlah_token) throw Object.assign(new Error(`Sisa token: ${availableTokens.length}`), { statusCode: 400 });
 
-  // 1. Debit saldo via Wallet Service (sebelum DB transaction)
+  // 1. Fetch wallet user — butuh id_wallet dan nama untuk debit/refund
+  const walletRes = await walletApi.get(`/wallet/user/${userId}`).catch((e: any) => {
+    const msg = e.response?.data?.message ?? e.message;
+    throw Object.assign(new Error(`Gagal ambil wallet: ${msg}`), { statusCode: e.response?.status ?? 502 });
+  });
+  const wallet = walletRes.data?.data;
+  if (!wallet) throw Object.assign(new Error("Wallet user tidak ditemukan"), { statusCode: 404 });
+
+  // 2. Debit saldo via Wallet Service (sebelum DB transaction)
   try {
     await walletApi.post("/topup/debit", {
       id_user: userId,
-      nominal: totalBiaya.toString(),
+      id_wallet: wallet.id,
+      nama: wallet.nama,
+      nominal: Number(totalBiaya),
       keterangan: `Pembelian ${input.jumlah_token} token project ${project.judul}`,
+      idempotency_key: `debit-token-${userId}-${input.project_id}-${Date.now()}`,
     });
   } catch (e: any) {
     const msg = e.response?.data?.message ?? e.message;
@@ -108,8 +119,11 @@ export async function buyToken(userId: string, input: BuyTokenInput) {
     try {
       await walletApi.post("/topup/refund", {
         id_user: userId,
-        nominal: totalBiaya.toString(),
+        id_wallet: wallet.id,
+        nama: wallet.nama,
+        nominal: Number(totalBiaya),
         keterangan: "Refund pembelian token gagal",
+        idempotency_key: `refund-token-${userId}-${input.project_id}-${Date.now()}`,
       });
     } catch (refundErr) {
       console.error("[Token] Refund gagal — perlu manual:", refundErr);

@@ -97,6 +97,7 @@ export async function createTopupSaldo(userId: string, input: TopupSaldoInput, b
     const walletId = walletSaldo.data?.data?.id;
 
     const { data: formData, headers } = buildMultipartForm({
+      id_user: userId,
       id_wallet: walletId,
       nama: user.nama,
       nominal: input.nominal,
@@ -127,7 +128,18 @@ export async function accTopupSaldo(id: string) {
 export async function createWithdraw(userId: string, input: WithdrawInput) {
   try {
     const [user] = await db.select({ nama: UserTable.nama }).from(UserTable).where(eq(UserTable.id, userId)).limit(1);
-    const response = await walletApi.post("/topup/withdraw", { id_user: userId, nama: user.nama, ...input });
+
+    // Fetch wallet untuk dapat id_wallet — wajib dikirim ke wallet service
+    const walletRes = await walletApi.get(`/wallet/user/${userId}`);
+    const walletId = walletRes.data?.data?.id;
+    if (!walletId) throw Object.assign(new Error("Wallet user tidak ditemukan"), { statusCode: 404 });
+
+    const response = await walletApi.post("/topup/withdraw", {
+      id_user: userId,
+      id_wallet: walletId,
+      nama: user.nama,
+      ...input,
+    });
     return response.data;
   } catch (error) {
     normalizeWalletError(error);

@@ -1,4 +1,5 @@
 import { db } from "../../config/database.js";
+import axios from "axios";
 import {
   ProjectTable, ProjectCategoryTable, SupportDocumentTable,
   HistoryProjectTable, ProjectWalletTable, ProjectReportTable,
@@ -9,10 +10,17 @@ import cron from "node-cron";
 import { getProjectManager, getDividenDistributor } from "../../config/blockchain.js";
 import { cached, invalidate, invalidatePattern, CacheKey } from "../../shared/cache.js";
 import { parsePagination, buildMeta } from "../../shared/response.js";
+import { env } from "../../config/env.js";
 import type {
   CreateProjectInput, UpdateProjectInput,
   ApproveProjectInput, ReviewProjectInput, PublishProjectInput,
 } from "./project.validation.js";
+
+const walletApi = axios.create({
+  baseURL: env.WALLET_URL,
+  headers: { "Content-Type": "application/json", "x-api-key": env.API_KEY },
+  timeout: 10_000,
+});
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -259,8 +267,20 @@ export async function updateProject(userId: string, input: UpdateProjectInput) {
   return db.transaction(async (tx) => {
     const { id, bagian_pelaksana, bagian_pemilik, bagian_koperasi, bagian_pendana, ...rest } = input;
 
+    // Helper: pastikan TypeScript tahu hasilnya bigint | undefined, bukan number | bigint | undefined
+    const bi = (v: number | bigint | undefined): bigint | undefined =>
+      v === undefined ? undefined : BigInt(Math.trunc(Number(v)));
+
     await tx.update(ProjectTable)
-      .set({ ...rest, status: "PROSES VERIFIKASI", updated_at: new Date() })
+      .set({
+        ...rest,
+        nominal: bi(rest.nominal),
+        nilai_jaminan: bi(rest.nilai_jaminan),
+        pendapatan_perbulan: bi(rest.pendapatan_perbulan),
+        pengeluaran_perbulan: bi(rest.pengeluaran_perbulan),
+        status: "PROSES VERIFIKASI",
+        updated_at: new Date(),
+      })
       .where(eq(ProjectTable.id, id));
 
     // Update dividen di blockchain jika ada perubahan
@@ -601,10 +621,20 @@ export async function checkAndCancelExpiredFunding() {
         // Refund saldo investor via Wallet Service (saldo ada di DB Wallet Service, bukan DB koperasi)
         for (const [userId, amount] of Object.entries(userMap)) {
           try {
+            // Fetch wallet untuk dapat id_wallet dan nama
+            const walletRes = await walletApi.get(`/wallet/user/${userId}`);
+            const walletData = walletRes.data?.data;
+            if (!walletData) {
+              console.error(`[Cron] Wallet tidak ditemukan untuk user ${userId}, skip refund`);
+              continue;
+            }
             await walletApi.post("/topup/refund", {
               id_user: userId,
-              nominal: amount.toString(),
+              id_wallet: walletData.id,
+              nama: walletData.nama,
+              nominal: Number(amount),
               keterangan: `Refund dana project ${project.judul} - pendanaan tidak tercapai`,
+              idempotency_key: `refund-project-${project.id}-${userId}`,
             });
           } catch (refundErr) {
             console.error(`[Cron] Refund gagal untuk user ${userId}:`, refundErr);

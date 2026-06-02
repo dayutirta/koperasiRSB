@@ -302,11 +302,12 @@ export async function upgradeUserToPlatinum(
  *   2. Update role user ke PLATINUM di DB
  */
 export async function accUpgradeUserToPlatinum(topupId: string) {
-  // Ambil info topup dari wallet service untuk dapat id_user
+  // Ambil detail topup dari wallet service
   const topupRes = await walletApi.get(`/topup/${topupId}`);
-  const topupInfo = topupRes.data?.data?.[0]?.topup;
+  const topupInfo = topupRes.data?.data;
   if (!topupInfo) throw Object.assign(new Error("Topup tidak ditemukan"), { statusCode: 404 });
 
+  // Ambil wallet untuk dapat id_user
   const walletRes = await walletApi.get(`/wallet/${topupInfo.id_wallet}`);
   const walletInfo = walletRes.data?.data;
   if (!walletInfo) throw Object.assign(new Error("Wallet tidak ditemukan"), { statusCode: 404 });
